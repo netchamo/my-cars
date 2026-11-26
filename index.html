@@ -128,7 +128,7 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
 /* vehicle drawings */
 .veh{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;transform:scaleX(-1)}
 .veh .b{fill:var(--plate)}.veh .w{fill:currentColor;fill-opacity:.5;stroke:none}.veh .wh{fill:var(--vbg,var(--bg))}.veh .hub{fill:currentColor}
-.hero .veh{width:min(190px,48vw);height:auto;margin:0 auto 6px;color:var(--ink);--vbg:var(--bg)}
+.hero .veh{width:min(130px,34vw);height:auto;margin:0 auto 6px;color:var(--ink);--vbg:var(--bg)}
 .tab .veh{width:34px;height:auto;stroke-width:2.4;color:#fff;--vbg:var(--navy)}
 .tab .veh .b{fill:rgba(255,255,255,.16)}.tab[aria-selected=true] .veh .b{fill:var(--plate)}.tab[aria-selected=true] .veh{color:#fff}
 .hero .year{color:var(--muted);font-size:15px;font-weight:500;margin:-6px 0 12px}
@@ -176,6 +176,7 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
   <h3 id="cTitle"></h3>
   <label class="fld"><span>שם הרכב</span><input id="cName" required placeholder="לדוגמה: טויוטה ראב 4" autocomplete="off"></label>
   <label class="fld"><span>שם קצר ללשונית (לא חובה)</span><input id="cShort" placeholder="לדוגמה: ראב 4" autocomplete="off"></label>
+  <label class="fld"><span>שנתון</span><input id="cYear" inputmode="numeric" maxlength="4" placeholder="לדוגמה: 2019" autocomplete="off"></label>
   <label class="fld"><span>מספר רכב</span><input id="cPlate" inputmode="numeric" placeholder="לדוגמה: 123-45-678" autocomplete="off"></label>
   <div class="fld"><span>סוג הכלי</span><div class="picker" id="cType" role="group" aria-label="סוג הכלי"></div></div>
   <div class="acts"><button class="btn primary" type="submit">שמירה</button><button class="btn" type="button" data-close>ביטול</button><span class="sp"></span><button class="btn danger" type="button" id="cDel">מחיקת הרכב</button></div>
@@ -362,7 +363,7 @@ function renderCar(){const m=$('#main'),c=cur();
  const yr=(c.details.find(d=>d.key==='year')||{}).value;
  m.innerHTML=banner+`<section class="hero">${vIcon(c)}<h1>${esc(c.name)}</h1>${yr?`<div class="year">שנתון ${esc(yr)}</div>`:''}
   ${c.plate?`<div class="plate" aria-label="מספר רכב"><span class="il"><i></i>IL</span><span class="num">${esc(fmtPlate(c.plate))}</span></div>`:''}
-  <div class="edit"><button class="link" data-act="editCar">עריכת שם ומספר רכב</button></div></section>
+  <div class="edit"><button class="link" data-act="editCar">עריכת פרטי הכותרת</button></div></section>
  <section class="card"><div class="card-h"><h2>רישיון רכב</h2></div>
   ${fieldRow(c,'licenseExpiry')}${fieldRow(c,'licenseNext')}${docBar(c,'license','הצגת הרישיון')}</section>
  <section class="card"><div class="card-h"><h2>ביטוח</h2></div>
@@ -407,12 +408,13 @@ function drawPicker(){$('#cType').innerHTML=Object.values(VEH).map(v=>`<button t
 $('#cType').addEventListener('click',e=>{const t=e.target.closest('[data-type]');if(!t)return;pickType=t.dataset.type;
  for(const x of $('#cType').children)x.setAttribute('aria-pressed',x.dataset.type===pickType)});
 function openCar(c){carEditing=c||null;$('#cTitle').textContent=c?'עריכת רכב':'רכב חדש';$('#cName').value=c?c.name:'';$('#cPlate').value=c?c.plate:'';
- $('#cShort').value=c?(c.short||''):'';pickType=c?(c.type||'sedan'):'sedan';drawPicker();
+ $('#cShort').value=c?(c.short||''):'';$('#cYear').value=c?((c.details.find(d=>d.key==='year')||{}).value||''):'';pickType=c?(c.type||'sedan'):'sedan';drawPicker();
  setTimeout(()=>{const sel=$('#cType [aria-pressed=true]');if(sel)sel.scrollIntoView({block:'nearest'})},30);
  $('#cDel').hidden=!c;$('#carDlg').showModal();if(!c)$('#cName').focus()}
 $('#carForm').addEventListener('submit',e=>{e.preventDefault();const name=$('#cName').value.trim(),plate=fmtPlate($('#cPlate').value.trim());if(!name)return;
  let c=carEditing;if(c){c.name=name;c.plate=plate}else{c=newCar(name,plate);cars.push(c);curId=c.id;ls.set('cur',curId)}
  c.short=$('#cShort').value.trim();c.type=pickType;
+ {const y=$('#cYear').value.trim();let d=c.details.find(x=>x.key==='year');if(!d){d={id:uid(),key:'year',label:'שנתון',value:'',note:''};c.details.unshift(d)}d.value=y}
  saveCar(c);$('#carDlg').close();render();window.scrollTo(0,0)});
 $('#cDel').onclick=async()=>{const c=carEditing;$('#carDlg').close();
  if(!await ask(`למחוק את "${c.name}" עם כל הפרטים והקבצים שלו? אי אפשר לבטל.`,'מחיקה לצמיתות'))return;
