@@ -125,6 +125,24 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
 .banner{background:var(--warnbg);color:var(--warn);padding:10px 16px;border-radius:12px;margin:12px 0;font-size:14px}
 .menu p{color:var(--muted);font-size:14px;margin:0 0 14px}
 .menu .btn{width:100%;justify-content:flex-start;margin-bottom:8px}
+/* vehicle drawings */
+.veh{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;transform:scaleX(-1)}
+.veh .b{fill:var(--plate)}.veh .w{fill:currentColor;fill-opacity:.5;stroke:none}.veh .wh{fill:var(--vbg,var(--bg))}.veh .hub{fill:currentColor}
+.hero .veh{width:min(190px,48vw);height:auto;margin:0 auto 6px;color:var(--ink);--vbg:var(--bg)}
+.tab .veh{width:34px;height:auto;stroke-width:2.4;color:#fff;--vbg:var(--navy)}
+.tab .veh .b{fill:rgba(255,255,255,.16)}.tab[aria-selected=true] .veh .b{fill:var(--plate)}.tab[aria-selected=true] .veh{color:#fff}
+.hero .year{color:var(--muted);font-size:15px;font-weight:500;margin:-6px 0 12px}
+.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;max-height:34vh;overflow:auto;padding:2px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.picker button{border:2px solid transparent;background:var(--card);border-radius:10px;padding:6px 4px 4px;cursor:pointer;font-size:12px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:44px}
+.picker button .veh{width:100%;max-width:64px;height:auto;color:var(--ink);--vbg:var(--card)}
+.picker button[aria-pressed=true]{border-color:var(--accent);color:var(--ink);font-weight:600}
+.kebab{width:44px;padding:0;justify-content:center;flex:none}
+.kebab svg{width:20px;height:20px}
+.pop{position:fixed;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.2);padding:6px;min-width:210px}
+.pop button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0 12px;min-height:44px;border-radius:9px;font-weight:500;font-size:15px;cursor:pointer;text-align:start}
+.pop button:hover{background:var(--soft)}.pop button[disabled]{opacity:.5;cursor:default}
+.pop button svg{width:18px;height:18px}
+@media(max-width:420px){.docbar{flex-wrap:nowrap;gap:6px}.docbar .btn{padding:0 11px;font-size:14.5px}.docbar .btn.kebab{padding:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -151,7 +169,9 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
 <dialog id="carDlg"><form class="dlg" id="carForm">
   <h3 id="cTitle"></h3>
   <label class="fld"><span>שם הרכב</span><input id="cName" required placeholder="לדוגמה: טויוטה ראב 4" autocomplete="off"></label>
+  <label class="fld"><span>שם קצר ללשונית (לא חובה)</span><input id="cShort" placeholder="לדוגמה: ראב 4" autocomplete="off"></label>
   <label class="fld"><span>מספר רכב</span><input id="cPlate" inputmode="numeric" placeholder="לדוגמה: 123-45-678" autocomplete="off"></label>
+  <div class="fld"><span>סוג הכלי</span><div class="picker" id="cType" role="group" aria-label="סוג הכלי"></div></div>
   <div class="acts"><button class="btn primary" type="submit">שמירה</button><button class="btn" type="button" data-close>ביטול</button><span class="sp"></span><button class="btn danger" type="button" id="cDel">מחיקת הרכב</button></div>
 </form></dialog>
 
@@ -183,6 +203,7 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
   <div class="acts"><button class="btn" type="button" data-close>סגירה</button></div>
 </div></dialog>
 
+<div class="pop" id="pop" hidden></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -193,9 +214,64 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const ICON={
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>',
+ more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
  hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'};
 
+const VEH=(()=>{
+const w=(x,y,r)=>`<circle class="wh" cx="${x}" cy="${y}" r="${r}"/><circle class="hub" cx="${x}" cy="${y}" r="${(r*.32).toFixed(2)}"/>`;
+const b=d=>`<path class="b" d="${d}"/>`, g=d=>`<path class="w" d="${d}"/>`, l=d=>`<path d="${d}"/>`;
+const waves=l('M2 35Q6 33 10 35T18 35T26 35T34 35T42 35T50 35T58 35');
+const share=x=>b(`M${x} 27L${x-5} 33H${x+3}Z`);
+const cab=x=>b(`M${x} 31V13Q${x} 11 ${x+2} 11H${x+10}Q${x+12} 11 ${x+13} 13L${x+16} 19Q${x+18} 20 ${x+18} 23V31Z`)+g(`M${x+3} 13.5H${x+10}L${x+13} 19H${x+3}Z`);
+const L=[
+['mini','רכב קטן',b('M10 31V17Q10 13 14 13H34Q36 13 37.5 15L43 21H50Q54 21 54 25V31Z')+g('M13 15.5V20.5H23V15.5Z')+g('M25 15.5V20.5H40L36.5 15.5Z')+w(19,31.5,4.5)+w(45,31.5,4.5)],
+['sedan','רכב פרטי',b('M4 31V24Q4 21.5 7 21L13 20.5L19 14.5Q20.5 13.5 23 13.5H36Q38 13.5 39.5 15L45.5 21H55Q60 21.5 60 25.5V31Z')+g('M21 15.8L16.5 20.5H29V15.8Z')+g('M31 15.8V20.5H42.5L38.5 15.8Z')+w(14,31.5,4.5)+w(50,31.5,4.5)],
+['wagon','סטיישן',b('M4 31V17Q4 13.5 8 13.5H38Q40 13.5 41.5 15L47 21H56Q60 21.5 60 25.5V31Z')+g('M7 16V20.5H18V16Z')+g('M20 16V20.5H31V16Z')+g('M33 16V20.5H44.5L40.5 16Z')+w(14,31.5,4.5)+w(50,31.5,4.5)],
+['vanS','מסחרי קטן',b('M5 31V11Q5 8 8 8H40Q43 8 44.5 11L49 19H55Q59 19.5 59 23.5V31Z')+g('M37 10.5V19H47L43.5 11.5Q43 10.5 41.5 10.5Z')+l('M33 10.5V29')+w(15,31.5,4.5)+w(49,31.5,4.5)],
+['van9','רכב 9 מקומות',b('M4 31V10Q4 7 7 7H48Q51 7 52.5 9.5L56 17Q60 18 60 22V31Z')+g('M7 10H17V17H7Z')+g('M19 10H29V17H19Z')+g('M31 10H41V17H31Z')+g('M43 10H49Q50.5 10 51.5 11.5L54 17H43Z')+w(14,31.5,4.5)+w(50,31.5,4.5)],
+['jeep','ג׳יפ',b('M10 30V14Q10 11 13 11H38Q40 11 41 13L44 20H51Q54 20 54 23V30Z')+g('M13 13.5V19H24V13.5Z')+g('M26 13.5V19H41.5L39 13.5Z')+b('M10 17H7.5Q6.5 17 6.5 18V25Q6.5 26 7.5 26H10Z')+w(19,31,5)+w(45,31,5)],
+['vanM','מסחרי בינוני',b('M3 31V9Q3 6 6 6H46Q49 6 50.5 9L55 18H58Q61 18.5 61 22V31Z')+g('M43 8.5V18H53L49.5 10Q49 8.5 47 8.5Z')+l('M39 8.5V29')+w(13,31.5,4.5)+w(51,31.5,4.5)],
+['vanL','מסחרי גדול',b('M2 31V6Q2 4 4 4H47Q49.5 4 50.5 6.5L54 16L59 18Q62 19 62 22.5V31Z')+g('M44 7H48Q49 7 49.5 8.5L52 16H44Z')+l('M40 6.5V29')+w(11,31.5,4.5)+w(52,31.5,4.5)],
+['trOS','נגרר פתוח קטן',b('M14 21H44V29H14Z')+l('M14 24H44')+l('M44 27H58M58 25V29')+w(29,31,5)],
+['trOL','נגרר פתוח גדול',b('M3 20H48V29H3Z')+l('M3 24H48')+l('M48 27H61M61 25V29')+w(20,31.5,4.5)+w(31,31.5,4.5)],
+['trCS','נגרר סגור קטן',b('M12 10Q12 8 14 8H42Q44 8 44 10V29H12Z')+l('M12 24H44')+l('M44 27H58M58 25V29')+w(28,31,5)],
+['trCL','נגרר סגור גדול',b('M2 7Q2 5 4 5H46Q48 5 48 7V29H2Z')+l('M2 24H48')+l('M48 27H61M61 25V29')+w(18,31.5,4.5)+w(29,31.5,4.5)],
+['truckS','משאית קטנה',b('M4 8H40V29H4Z')+cab(42)+w(13,31.5,4.5)+w(51,31.5,4.5)],
+['truckL','משאית גדולה',b('M2 5H40V28H2Z')+b('M42 30V8Q42 6 44 6H54Q56 6 57 8L59 14Q62 15 62 18V30Z')+g('M45 9H54L56.5 15H45Z')+w(9,31,5)+w(20,31,5)+w(52,31,5)],
+['semi','סמיטריילר',b('M1 8H40V27H1Z')+l('M40 26H45')+b('M44 30V12Q44 10 46 10H55Q57 10 58 12L60 18Q63 19 63 22V30Z')+g('M47 13H55L57.5 18.5H47Z')+w(7,31.5,4.5)+w(17,31.5,4.5)+w(49,31.5,4.5)+w(58,31.5,4.5)],
+['mixer','משאית בטון',b('M3 26H44V30H3Z')+b('M6 24Q3 16 10 12L30 8Q40 8 41 16Q41 24 32 25Z')+l('M15 10.5L19 24.6M23 9L27 24.8')+cab(44)+w(10,31.5,4.5)+w(20,31.5,4.5)+w(53,31.5,4.5)],
+['pump','משאבת בטון',b('M2 24H44V29H2Z')+b('M8 16H15V24H8Z')+l('M11 16L40 8L16 5.5L44 2.5')+l('M3 29V34H6M41 29V34H44')+cab(44)+w(10,31.5,4.5)+w(20,31.5,4.5)+w(30,31.5,4.5)+w(53,31.5,4.5)],
+['craneS','מנוף קטן',b('M3 24H44V29H3Z')+b('M9 17H22V24H9Z')+'<path d="M16 18L47 3" stroke-width="3.2"/>'+l('M47 3V13M45.3 13Q47 16.5 48.7 13')+cab(44)+w(12,31.5,4.5)+w(24,31.5,4.5)+w(53,31.5,4.5)],
+['craneL','מנוף גדול',b('M26 6H30V35H26Z')+l('M26 9L30 13L26 17L30 21L26 25L30 29L26 33')+b('M6 6H62V8.5H6Z')+l('M28 6V1.5M28 1.5L10 6M28 1.5L58 6')+b('M6 8.5H14V13H6Z')+b('M30 9H35V13H30Z')+l('M53 8.5V22M51.3 22Q53 25.5 54.7 22')+l('M22 35H34')],
+['exMini','מיני באגר',b('M10 32Q10 29 13 29H33Q36 29 36 32Q36 35 33 35H13Q10 35 10 32Z')+b('M11 28V20H20V11Q20 10 21 10H28Q30 10 30.5 12L32 28Z')+g('M22 12.5H28L29 19H22Z')+'<path d="M31 20L44 10L54 21" stroke-width="2.6"/>'+b('M54 20.5Q58.5 24 55 29.5L49.5 27Z')+w(14,32,1.8)+w(23,32,1.8)+w(32,32,1.8)],
+['skid','בובקט',b('M13 31V14Q13 12 15 12H30Q32 12 32 14V31Z')+g('M16 14.5H29V23H16Z')+'<path d="M20 15L41 20L44 25" stroke-width="2.6"/>'+b('M41 21H50L48 31H40Z')+w(18,31,4.5)+w(28,31,4.5)],
+['backhoe','מחפרון',b('M16 30V22H24V10Q24 9 25 9H36Q37 9 37.5 10L39 20H46Q48 20 48 22V30Z')+g('M26 11.5H35.5L36.5 20H26Z')+'<path d="M46 23L54 25" stroke-width="2.4"/>'+b('M52 21H60L58 31H53Z')+'<path d="M17 23L9 11L3 20" stroke-width="2.4"/>'+b('M3 19.5Q0 24 3.5 27.5L7 23.5Z')+w(23,30,6)+w(45,32,4)],
+['excav','באגר',b('M6 31Q6 27 10 27H38Q42 27 42 31Q42 35 38 35H10Q6 35 6 31Z')+b('M4 26V18Q4 16 6 16H26V26Z')+b('M26 26V10Q26 8 28 8H32Q34 8 34.5 10L36 26Z')+g('M28 10.5H32.5L33.5 17H28Z')+'<path d="M35 19L47 4L58 17" stroke-width="3"/>'+b('M58 16Q63.5 20.5 59.5 27L54 24Z')+w(11,31,2.2)+w(24,31,2.2)+w(37,31,2.2)],
+['loader','שופל',b('M6 28V18Q6 16 8 16H22V10Q22 8 24 8H34Q36 8 36 10V28Z')+g('M24 10.5H34V18H24Z')+'<path d="M36 20L48 23" stroke-width="2.8"/>'+b('M46 15H56L58 30H47Z')+w(14,30,6)+w(40,30,6)],
+['atv','טרקטורון',b('M10 26L16 20H24L28 16H36L40 20H50L54 26Z')+l('M38 16L41 11.5H45')+w(16,30,6)+w(48,30,6)],
+['scooter','קטנוע',b('M10 28Q10 20 18 19H32Q34 19 34 21V25H42L46 28Z')+b('M13 17H28Q30 17 30 19H11Q11 17 13 17Z')+l('M46 28L50 10M47 10H53')+w(15,32,4)+w(50,32,4)],
+['dirt','אופנוע שטח',l('M14 30L26 20H38L50 30M38 20L45 9H49M45 9L41 7')+b('M22 18.5L30 15.5H40L42 19H24Z')+b('M27 21H36V27H27Z')+w(14,30,6)+w(50,30,6)],
+['sidecar','אופנוע סירה',l('M16 31L26 22H40L50 31M40 22L45 13H49')+b('M26 20.5L32 17.5H40L41 21Z')+w(50,31,5)+b('M5 30Q3 22 11 21H25Q29 21 30.5 25L32 30Z')+l('M23 21L26.5 15.5')+w(16,32,4)],
+['jetski','אופנוע ים',b('M4 28L10 22H40L52 24Q58 25 60 28L56 31H8Z')+b('M16 22Q16 19 19 19H32Q34 19 34 21V22Z')+l('M38 22L42 15H46')+waves],
+['boat','סירת מנוע',b('M4 22H52Q58 22 62 18L56 30H10Z')+g('M32 22L37 15.5H44L45.5 22Z')+b('M2 21H7V30H2Z')+waves],
+['yacht','יאכטה',b('M2 24H60L54 32H8Z')+b('M12 24V18H44L50 24Z')+b('M18 18V13H38L41 18Z')+g('M15 20H24V22H15ZM27 20H36V22H27ZM39 20H45V22H39Z')+l('M28 13V5M28 7H34')+waves],
+['hummer','ג׳יפ האמר',b('M4 29V18Q4 16 6 16H16L20 11H44L48 17H57Q60 17 60 20V29Z')+g('M21 13H31V17H18Z')+g('M33 13H43L45.5 17H33Z')+w(15,30.5,5.5)+w(49,30.5,5.5)],
+['tank','טנק',b('M6 29Q4 26 8 24H54Q58 26 56 29L52 34H12Z')+b('M10 24L14 19H48L52 24Z')+b('M22 19V15Q22 12 26 12H38Q41 12 42 15L43 19Z')+'<path d="M42 15.5H62" stroke-width="2.6"/>'+w(15,29.5,2.6)+w(23,29.5,2.6)+w(31,29.5,2.6)+w(39,29.5,2.6)+w(47,29.5,2.6)],
+['planeS','מטוס קל',b('M6 20L14 20H44Q52 20 54 23Q52 26 44 26H18Z')+b('M6 20L4 10H8L14 20Z')+b('M26 16H46V18H26Z')+g('M40 20.5L42.5 18.5H47L49.5 21Z')+l('M32 18L35 21M55 17V29M30 26L28 30.5M46 26L47 30.5')+w(28,32.5,2.5)+w(47,32.5,2.5)],
+['planeF','מטוס כיבוי',b('M4 22L14 22H48Q56 22 58 26Q56 30 48 30H18Z')+b('M4 22L2 10H7L14 22Z')+b('M22 15H52V17H22Z')+b('M30 13H38Q40 13 40 15Q40 17 38 17H30Z')+g('M48 23L50 21H53L55.5 24Z')+l('M28 33V35.5M34 33V35.5M40 33V35.5M46 33V35.5')],
+['plane','מטוס',b('M6 23Q5 20 8 20H52Q60 20 62 23Q60 26 52 26H12Z')+b('M7 20L4 8H9L17 20Z')+b('M26 25L36 30H43L37 24Z')+b('M33 26H42Q44 26 44 28Q44 30 42 30H33Z')+l('M18 22.5H48')+l('M22 26V30.5M50 26V30.5')+w(22,32.5,2)+w(50,32.5,2)],
+['heliS','מסוק קל',b('M30 30Q22 30 22 22Q22 14 32 14H38Q46 14 46 22Q46 30 38 30Z')+g('M34 16.5H38Q43.5 16.5 43.5 22H34Z')+b('M22 20L5 18V21L22 24Z')+l('M5 14.5V24.5M14 10H60M34 10V14M24 34H48M28 30V34M42 30V34')],
+['heli','מסוק',b('M16 28V18Q16 13 22 13H44Q50 13 54 19L58 24Q58 28 52 28Z')+g('M44 15.5Q48 15.5 51 19.5H44Z')+g('M24 16H32V22H24Z')+g('M34 16H41V22H34Z')+b('M16 18L3 15V19L16 23Z')+l('M3 11V21M6 8H62M36 8V13M22 28V30M46 28V30')+w(22,32,2.4)+w(46,32,2.4)],
+['plough','מחרשה',b('M8 14H50V17H8Z')+l('M16 17L14 28M28 17L26 28M40 17L38 28M50 15.5H61M44 14V9H54V14')+share(14)+share(26)+share(38)+w(50,31,5)],
+['grape','בוצרת',b('M10 33V12Q10 8 14 8H40Q44 8 44 12V33H38V18H16V33Z')+b('M33 8V3Q33 1 35 1H44Q46 1 46.5 3L48 8Z')+g('M35 3H44L45.5 7H35Z')+w(13,31,5)+w(41,31,5)],
+['tractorP','טרקטור חריש',b('M24 26V12Q24 10 26 10H36Q38 10 38 12V18H54Q56 18 56 20V26Z')+g('M26.5 12.5H35.5V18H26.5Z')+l('M24 22H8M12 22L10 29M18 22L16 29M46 18V12')+share(10)+share(16)+w(31,29,7)+w(50,30,6)],
+['tractor','טרקטור חקלאי',b('M14 24V10Q14 8 16 8H28Q30 8 30 10V16H50Q53 16 53 19V25Z')+g('M16.5 10.5H27.5V16H16.5Z')+l('M44 16V9')+w(21,27,9)+w(48,31,5)],
+];
+return Object.fromEntries(L.map(([id,label,inner])=>[id,{id,label,svg:`<svg class="veh" viewBox="0 0 64 40" aria-hidden="true">${inner}</svg>`}]));
+})();
+
+const vIcon=c=>(VEH[c.type]||VEH.sedan).svg;
 const DETAILS=[
  {key:'year',label:'שנתון',ph:'לדוגמה 2021',im:'numeric'},
  {key:'body',label:'מרכב',ph:'לדוגמה: סטיישן, האצ׳בק, רכב פנאי'},
@@ -230,7 +306,7 @@ const cur=()=>cars.find(c=>c.id===curId);
 const saveCar=c=>dbPut('cars',c).catch(()=>toast('השמירה נכשלה'));
 const filesOf=(carId,kind)=>files.filter(f=>f.carId===carId&&f.kind===kind).sort((a,b)=>b.addedAt-a.addedAt);
 
-function newCar(name,plate){return{id:uid(),name,plate,created:Date.now(),extraType:'comprehensive',
+function newCar(name,plate){return{id:uid(),name,plate,type:'sedan',short:'',created:Date.now(),extraType:'comprehensive',
  fields:{licenseExpiry:{},licenseNext:{},mandatory:{},extra:{}},
  details:DETAILS.map(d=>({id:uid(),key:d.key,label:d.label,value:'',note:''}))}}
 
@@ -254,7 +330,7 @@ function ask(text,yes){return new Promise(ok=>{const d=$('#askDlg');$('#aText').
 /* ---------- render ---------- */
 function render(){renderTabs();renderCar()}
 function renderTabs(){
- $('#tabs').innerHTML=cars.map(c=>{const a=carAlert(c);return `<button class="tab" role="tab" aria-selected="${c.id===curId}" data-tab="${esc(c.id)}">${esc(c.name||'רכב')}${a?`<span class="dot ${a}" aria-label="יש תוקף שדורש תשומת לב"></span>`:''}</button>`}).join('')
+ $('#tabs').innerHTML=cars.map(c=>{const a=carAlert(c);return `<button class="tab" role="tab" aria-selected="${c.id===curId}" data-tab="${esc(c.id)}">${vIcon(c)}${esc(c.short||c.name||'רכב')}${a?`<span class="dot ${a}" aria-label="יש תוקף שדורש תשומת לב"></span>`:''}</button>`}).join('')
  +`<button class="tab add" data-act="addCar">${ICON.plus.replace('<svg','<svg width="18" height="18"')} רכב</button>`;
  const sel=$('.tab[aria-selected=true]');if(sel)sel.scrollIntoView({block:'nearest',inline:'nearest'});
 }
@@ -268,13 +344,14 @@ function detailRow(d){const def=DMAP[d.key]||{};
 function docBar(c,kind,viewLbl){const n=filesOf(c.id,kind).length;
  return `<div class="docbar"><button class="btn primary" data-act="view" data-kind="${kind}"${n?'':' disabled'}>${ICON.doc} ${viewLbl}</button>
  <button class="btn" data-act="upload" data-kind="${kind}">${ICON.up} העלאה</button>
- ${n?`<button class="btn" data-act="hist" data-kind="${kind}">${ICON.hist} היסטוריה · ${n}</button>`:''}</div>`}
+ <button class="btn kebab" data-act="more" data-kind="${kind}" aria-label="אפשרויות נוספות" aria-haspopup="menu">${ICON.more}</button></div>`}
 function renderCar(){const m=$('#main'),c=cur();
  const banner=noDB?'<div class="banner">הדפדפן הזה לא מאפשר שמירה קבועה. הנתונים יישמרו רק עד סגירת הדף.</div>':'';
  if(!c){m.innerHTML=banner+`<div class="empty-state"><div class="plate"><span class="il"><i></i>IL</span><span class="num">00-000-00</span></div>
   <h1>עוד אין כאן רכבים</h1><p>מוסיפים רכב, ואז ממלאים תוקף רישיון, ביטוחים ופרטים.</p>
   <button class="btn primary" data-act="addCar">${ICON.plus} הוספת רכב ראשון</button></div>`;return}
- m.innerHTML=banner+`<section class="hero"><h1>${esc(c.name)}</h1>
+ const yr=(c.details.find(d=>d.key==='year')||{}).value;
+ m.innerHTML=banner+`<section class="hero">${vIcon(c)}<h1>${esc(c.name)}</h1>${yr?`<div class="year">שנתון ${esc(yr)}</div>`:''}
   ${c.plate?`<div class="plate" aria-label="מספר רכב"><span class="il"><i></i>IL</span><span class="num">${esc(fmtPlate(c.plate))}</span></div>`:''}
   <div class="edit"><button class="link" data-act="editCar">עריכת שם ומספר רכב</button></div></section>
  <section class="card"><div class="card-h"><h2>רישיון רכב</h2></div>
@@ -316,10 +393,17 @@ $('#eDel').onclick=async()=>{const c=cur();const d=c.details.find(x=>x.id===edit
 
 /* ---------- car dialog ---------- */
 let carEditing=null;
+let pickType='sedan';
+function drawPicker(){$('#cType').innerHTML=Object.values(VEH).map(v=>`<button type="button" data-type="${v.id}" aria-pressed="${v.id===pickType}">${v.svg}<span>${v.label}</span></button>`).join('')}
+$('#cType').addEventListener('click',e=>{const t=e.target.closest('[data-type]');if(!t)return;pickType=t.dataset.type;
+ for(const x of $('#cType').children)x.setAttribute('aria-pressed',x.dataset.type===pickType)});
 function openCar(c){carEditing=c||null;$('#cTitle').textContent=c?'עריכת רכב':'רכב חדש';$('#cName').value=c?c.name:'';$('#cPlate').value=c?c.plate:'';
- $('#cDel').hidden=!c;$('#carDlg').showModal();$('#cName').focus()}
+ $('#cShort').value=c?(c.short||''):'';pickType=c?(c.type||'sedan'):'sedan';drawPicker();
+ setTimeout(()=>{const sel=$('#cType [aria-pressed=true]');if(sel)sel.scrollIntoView({block:'nearest'})},30);
+ $('#cDel').hidden=!c;$('#carDlg').showModal();if(!c)$('#cName').focus()}
 $('#carForm').addEventListener('submit',e=>{e.preventDefault();const name=$('#cName').value.trim(),plate=fmtPlate($('#cPlate').value.trim());if(!name)return;
  let c=carEditing;if(c){c.name=name;c.plate=plate}else{c=newCar(name,plate);cars.push(c);curId=c.id;ls.set('cur',curId)}
+ c.short=$('#cShort').value.trim();c.type=pickType;
  saveCar(c);$('#carDlg').close();render();window.scrollTo(0,0)});
 $('#cDel').onclick=async()=>{const c=carEditing;$('#carDlg').close();
  if(!await ask(`למחוק את "${c.name}" עם כל הפרטים והקבצים שלו? אי אפשר לבטל.`,'מחיקה לצמיתות'))return;
@@ -371,7 +455,7 @@ const doExport=async()=>{try{const out={app:'car-manager',v:1,exported:new Date(
 $('#mExport').onclick=()=>{shareMode=false;doExport()};
 $('#mShare').onclick=()=>{shareMode=true;doExport()};
 if(APP)$('#mShare').hidden=false;
-window.__appBack=()=>{const open=[...document.querySelectorAll('dialog[open]')];if(!open.length)return false;open[open.length-1].close();return true};
+window.__appBack=()=>{if(!pop.hidden){closePop();return true}const open=[...document.querySelectorAll('dialog[open]')];if(!open.length)return false;open[open.length-1].close();return true};
 $('#mImport').onclick=()=>{const i=$('#importIn');i.value='';i.click()};
 $('#importIn').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('#menuDlg').close();
  let j;try{j=JSON.parse(await f.text());if(j.app!=='car-manager'||!Array.isArray(j.cars))throw 0}catch(x){toast('זה לא קובץ גיבוי של האפליקציה');return}
@@ -392,15 +476,30 @@ const main=$('#main');
 main.addEventListener('click',e=>{const c=cur(),a=e.target.closest('[data-act]');
  if(a){const k=a.dataset.kind;switch(a.dataset.act){
   case'addCar':return openCar();case'editCar':return openCar(c);case'addRow':return openEdit({newRow:1});
-  case'upload':return pickFile(k);case'hist':histKind=k;renderHist();return $('#histDlg').showModal();
+  case'upload':return pickFile(k);
+  case'more':return openPop(a,k);case'hist':histKind=k;renderHist();return $('#histDlg').showModal();
   case'view':{const f=filesOf(c.id,k)[0];if(f)view(f);return}
   case'extra':c.extraType=a.dataset.v;saveCar(c);return render()}}
  const r=e.target.closest('.row');if(r)openEdit(r.dataset.field?{field:r.dataset.field}:{detail:r.dataset.detail})});
 main.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('row')){e.preventDefault();e.target.click()}});
 
+/* ---------- more menu ---------- */
+const pop=$('#pop');
+function closePop(){pop.hidden=true}
+function openPop(btn,kind){if(!pop.hidden&&pop.dataset.k===kind){closePop();return}pop.dataset.k=kind;const n=filesOf(cur().id,kind).length;
+ pop.innerHTML=`<button type="button" data-pk="${kind}"${n?'':' disabled'}>${ICON.hist} ${n?`היסטוריית מסמכים · ${n}`:'אין עדיין מסמכים'}</button>`;
+ pop.hidden=false;const r=btn.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight;
+ let top=r.bottom+6;if(top+ph>innerHeight-8)top=r.top-ph-6;
+ pop.style.top=top+'px';pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pw-8))+'px';
+ pop.querySelector('button:not([disabled])')?.focus()}
+pop.addEventListener('click',e=>{const t=e.target.closest('[data-pk]');if(!t)return;closePop();histKind=t.dataset.pk;renderHist();$('#histDlg').showModal()});
+document.addEventListener('pointerdown',e=>{if(!pop.hidden&&!pop.contains(e.target)&&!e.target.closest('[data-act=more]'))closePop()},true);
+addEventListener('scroll',closePop,{passive:true});addEventListener('resize',closePop);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePop()});
+
 /* ---------- start ---------- */
 (async()=>{noDB=!(await dbp);
- try{cars=(await dbAll('cars')).sort((a,b)=>a.created-b.created);files=await dbAll('files')}catch(e){noDB=true}
+ try{cars=(await dbAll('cars')).sort((a,b)=>a.created-b.created);for(const c of cars){if(!c.type)c.type='sedan'}files=await dbAll('files')}catch(e){noDB=true}
  const last=ls.get('cur');curId=cars.some(c=>c.id===last)?last:cars[0]?.id||null;render();
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
  try{if(!APP&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
