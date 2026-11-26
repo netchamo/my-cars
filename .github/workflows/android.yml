@@ -3,6 +3,9 @@ name: בניית אפליקציית אנדרואיד
 on:
   push:
     branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
