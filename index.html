@@ -178,6 +178,7 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
   <h3>גיבוי והעברה</h3>
   <p>כל הנתונים והקבצים נשמרים במכשיר הזה בלבד. כדי להעביר אותם למכשיר אחר, או לשמור עותק בטוח, מייצאים קובץ גיבוי ומייבאים אותו במכשיר השני.</p>
   <button class="btn" id="mExport" type="button">ייצוא קובץ גיבוי</button>
+  <button class="btn" id="mShare" type="button" hidden>שליחת גיבוי לדרייב, מייל או וואטסאפ</button>
   <button class="btn" id="mImport" type="button">ייבוא מקובץ גיבוי</button>
   <div class="acts"><button class="btn" type="button" data-close>סגירה</button></div>
 </div></dialog>
@@ -222,6 +223,8 @@ const dbDel=async(n,k)=>(await dbp)?rq((await st(n,'readwrite')).delete(k)):mem[
 const dbClear=async n=>(await dbp)?rq((await st(n,'readwrite')).clear()):mem[n].clear();
 
 let cars=[],files=[],curId=null,noDB=false;
+const APP=window.AndroidBridge||null;
+const b64=async b=>(await toDataURL(b)).split(',')[1];
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const cur=()=>cars.find(c=>c.id===curId);
 const saveCar=c=>dbPut('cars',c).catch(()=>toast('השמירה נכשלה'));
@@ -330,11 +333,14 @@ $('#fileIn').addEventListener('change',async e=>{const file=e.target.files[0],c=
  const rec={id:uid(),carId:c.id,kind:upKind,name:file.name||'קובץ',type:file.type||'',size:file.size,addedAt:Date.now(),blob:file};
  try{await dbPut('files',rec);files.push(rec);render();if($('#histDlg').open)renderHist();toast('הקובץ נשמר')}catch(err){toast('לא הצלחתי לשמור את הקובץ')}});
 function view(f){if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(f.blob);
- $('#vTitle').innerHTML=`${esc(KIND[f.kind])}<small>הועלה ב־${fmtAdded(f.addedAt)} · ${esc(f.name)}</small>`;$('#vOpen').href=vUrl;
+ $('#vTitle').innerHTML=`${esc(KIND[f.kind])}<small>הועלה ב־${fmtAdded(f.addedAt)} · ${esc(f.name)}</small>`;
+ const vo=$('#vOpen');vo.href=vUrl;vo.hidden=false;vo.onclick=null;
+ if(APP){vo.onclick=async e=>{e.preventDefault();APP.openFile(await b64(f.blob),f.name,f.type||'application/octet-stream')};vo.textContent='פתיחה באפליקציה אחרת';}
  const b=$('#vBody');
  if(f.type.startsWith('image/'))b.innerHTML=`<img src="${vUrl}" alt="${esc(KIND[f.kind])}">`;
- else if(f.type==='application/pdf'&&!/Android|iPhone|iPad/i.test(navigator.userAgent))b.innerHTML=`<iframe src="${vUrl}" title="${esc(f.name)}"></iframe>`;
- else b.innerHTML=`<div class="pdf">${ICON.doc.replace('<svg','<svg width="56" height="56"')}<p>${esc(f.name)}</p><a class="btn primary" href="${vUrl}" target="_blank" rel="noopener">פתיחת הקובץ</a></div>`;
+ else if(f.type==='application/pdf'&&!APP&&!/Android|iPhone|iPad/i.test(navigator.userAgent))b.innerHTML=`<iframe src="${vUrl}" title="${esc(f.name)}"></iframe>`;
+ else b.innerHTML=`<div class="pdf">${ICON.doc.replace('<svg','<svg width="56" height="56"')}<p>${esc(f.name)}</p><a class="btn primary" id="vOpen2" href="${vUrl}" target="_blank" rel="noopener">פתיחת הקובץ</a></div>`;
+ if(APP){$('#vOpen2').onclick=vo.onclick;vo.hidden=true}
  $('#viewDlg').showModal()}
 function renderHist(){const c=cur(),list=filesOf(c.id,histKind);$('#hTitle').textContent=`היסטוריה: ${KIND[histKind]}`;
  $('#hList').innerHTML=list.length?list.map((f,i)=>{const th=f.type.startsWith('image/')?`<img class="thumb" alt="" data-thumb="${esc(f.id)}">`:`<span class="thumb">PDF</span>`;
@@ -354,11 +360,18 @@ $('#viewDlg').addEventListener('close',()=>{$('#vBody').innerHTML=''});
 const toDataURL=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(b)});
 function fromDataURL(u){const[h,d]=u.split(',');const bin=atob(d),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
  return new Blob([a],{type:(h.match(/data:([^;]+)/)||[])[1]||''})}
-$('#mExport').onclick=async()=>{try{const out={app:'car-manager',v:1,exported:new Date().toISOString(),cars,
+let shareMode=false;
+const doExport=async()=>{try{const out={app:'car-manager',v:1,exported:new Date().toISOString(),cars,
   files:await Promise.all(files.map(async f=>({...f,blob:undefined,data:await toDataURL(f.blob)})))};
- const u=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));const a=document.createElement('a');
- a.href=u;a.download=`גיבוי-רכבים-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+ const blob=new Blob([JSON.stringify(out)],{type:'application/json'}),fname=`גיבוי-רכבים-${new Date().toISOString().slice(0,10)}.json`;
+ if(APP){APP[shareMode?'shareFile':'saveFile'](await b64(blob),fname,'application/json');return}
+ const u=URL.createObjectURL(blob);const a=document.createElement('a');
+ a.href=u;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
  toast('קובץ הגיבוי ירד')}catch(e){toast('הייצוא נכשל')}};
+$('#mExport').onclick=()=>{shareMode=false;doExport()};
+$('#mShare').onclick=()=>{shareMode=true;doExport()};
+if(APP)$('#mShare').hidden=false;
+window.__appBack=()=>{const open=[...document.querySelectorAll('dialog[open]')];if(!open.length)return false;open[open.length-1].close();return true};
 $('#mImport').onclick=()=>{const i=$('#importIn');i.value='';i.click()};
 $('#importIn').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('#menuDlg').close();
  let j;try{j=JSON.parse(await f.text());if(j.app!=='car-manager'||!Array.isArray(j.cars))throw 0}catch(x){toast('זה לא קובץ גיבוי של האפליקציה');return}
@@ -390,7 +403,7 @@ main.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.
  try{cars=(await dbAll('cars')).sort((a,b)=>a.created-b.created);files=await dbAll('files')}catch(e){noDB=true}
  const last=ls.get('cur');curId=cars.some(c=>c.id===last)?last:cars[0]?.id||null;render();
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
- try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+ try{if(!APP&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 })();
 }
 </script>
