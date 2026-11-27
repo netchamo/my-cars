@@ -149,6 +149,8 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
 .upd .btn{background:var(--plate);color:#111;border-color:var(--plate)}
 .upd .x{background:none;border:0;color:#fff;opacity:.7;width:40px;height:40px;cursor:pointer;font-size:20px}
 .ver{color:var(--muted);font-size:13px;margin-top:10px}
+.addcard{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 16px;border:1.5px dashed var(--line);border-radius:18px;background:transparent;color:var(--muted);font-weight:600;font-size:15px;cursor:pointer}
+.addcard svg{width:18px;height:18px}.addcard:hover{color:var(--accent);border-color:var(--accent)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -292,8 +294,9 @@ const DETAILS=[
  {key:'tires',label:'צמיגים',ph:'לדוגמה 225/65R17'},
  {key:'owners',label:'מספר בעלים קודמים',im:'numeric'}];
 const DMAP=Object.fromEntries(DETAILS.map(d=>[d.key,d]));
-const KIND={license:'רישיון רכב',mandatory:'פוליסת ביטוח חובה',thirdparty:'פוליסת ביטוח צד ג׳',comprehensive:'פוליסת ביטוח מקיף'};
-const FIELD={licenseExpiry:'תוקף רישיון',licenseNext:'תוקף הבא',mandatory:'ביטוח חובה',extra:''};
+const KIND={license:'רישיון רכב',mandatory:'פוליסת ביטוח חובה',thirdparty:'פוליסת ביטוח צד ג׳',comprehensive:'פוליסת ביטוח מקיף',claims:'מכתב עבר ביטוחי'};
+const FIELD={licenseExpiry:'תוקף רישיון',licenseNext:'תוקף הבא',mandatory:'ביטוח חובה',extra:'',claims:'פירוט'};
+const TEXTFIELD={claims:'לדוגמה: 3 שנים ללא תביעות'};
 const extraLabel=c=>c.extraType==='thirdparty'?'ביטוח צד ג׳':'ביטוח מקיף';
 
 /* ---------- storage ---------- */
@@ -345,7 +348,10 @@ function renderTabs(){
  const sel=$('.tab[aria-selected=true]');if(sel)sel.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 const noteHTML=n=>`<div class="note${n?'':' empty'}">${n?esc(n):'הוספת הערה'}</div>`;
-function fieldRow(c,key){const f=c.fields[key]||{},s=status(f.value),label=key==='extra'?extraLabel(c):FIELD[key];
+function fieldRow(c,key){const f=c.fields[key]||{},label=key==='extra'?extraLabel(c):FIELD[key];
+ if(TEXTFIELD[key])return `<div class="row" role="button" tabindex="0" data-field="${key}"><div class="lbl">${label}</div>
+ <div class="val${f.value?'':' empty'}">${f.value?`<span dir="auto">${esc(f.value)}</span>`:'לא הוזן'}</div>${noteHTML(f.note)}</div>`;
+ const s=status(f.value);
  return `<div class="row" role="button" tabindex="0" data-field="${key}"><div class="lbl">${label}</div>
  <div class="val${f.value?'':' empty'}">${f.value?`<span class="ltr mono">${fmtDate(f.value)}</span>${s?`<span class="chip ${s.c}">${s.t}</span>`:''}`:'לא הוזן'}</div>${noteHTML(f.note)}</div>`}
 function detailRow(d){const def=DMAP[d.key]||{};
@@ -372,6 +378,9 @@ function renderCar(){const m=$('#main'),c=cur();
    <button type="button" data-act="extra" data-v="thirdparty" aria-pressed="${c.extraType==='thirdparty'}">צד ג׳</button>
    <button type="button" data-act="extra" data-v="comprehensive" aria-pressed="${c.extraType!=='thirdparty'}">מקיף</button></div></div>
   ${fieldRow(c,'extra')}${docBar(c,c.extraType,'הצגת הפוליסה')}</section>
+ ${c.claimsOn?`<section class="card"><div class="card-h"><h2>עבר ביטוחי</h2></div>
+  ${fieldRow(c,'claims')}${docBar(c,'claims','הצגת המכתב')}</section>`
+  :`<button class="addcard" data-act="claimsOn">${ICON.plus} הוספת עבר ביטוחי</button>`}
  <section class="card"><div class="card-h"><h2>פרטי הרכב</h2></div>
   ${c.details.map(detailRow).join('')}
   <div class="docbar" style="border-top:1px solid var(--line);padding-top:14px"><button class="btn" data-act="addRow">${ICON.plus} הוספת שורה</button></div></section>`;
@@ -382,8 +391,9 @@ let editing=null;
 function openEdit(target){const c=cur();editing=target;const v=$('#eValue');
  v.removeAttribute('inputmode');v.placeholder='';v.dir='auto';
  if(target.field){const f=c.fields[target.field]||{},lbl=target.field==='extra'?extraLabel(c):FIELD[target.field];
-  $('#eTitle').textContent=lbl;$('#eLabelWrap').hidden=true;$('#eValueLbl').textContent='תאריך תוקף';
-  v.type='date';v.value=f.value||'';$('#eNote').value=f.note||'';$('#eDel').hidden=true}
+  const tx=TEXTFIELD[target.field];
+  $('#eTitle').textContent=tx?'עבר ביטוחי':lbl;$('#eLabelWrap').hidden=true;$('#eValueLbl').textContent=tx?'פירוט':'תאריך תוקף';
+  v.type=tx?'text':'date';v.placeholder=tx||'';v.value=f.value||'';$('#eNote').value=f.note||'';$('#eDel').hidden=true}
  else{const d=target.newRow?{label:'',value:'',note:''}:c.details.find(x=>x.id===target.detail),def=DMAP[d.key]||{};
   $('#eTitle').textContent=target.newRow?'שורה חדשה':d.label;$('#eLabelWrap').hidden=!!def.label;$('#eLabel').value=d.label;
   $('#eValueLbl').textContent=target.newRow?'ערך':d.label;v.type='text';v.value=d.value||'';v.placeholder=def.ph||'';
@@ -488,7 +498,8 @@ main.addEventListener('click',e=>{const c=cur(),a=e.target.closest('[data-act]')
  if(a){const k=a.dataset.kind;switch(a.dataset.act){
   case'addCar':return openCar();case'editCar':return openCar(c);case'addRow':return openEdit({newRow:1});
   case'upload':return pickFile(k);
-  case'more':return openPop(a,k);case'hist':histKind=k;renderHist();return $('#histDlg').showModal();
+  case'more':return openPop(a,k);
+  case'claimsOn':c.claimsOn=true;c.fields.claims=c.fields.claims||{};saveCar(c);render();return openEdit({field:'claims'});case'hist':histKind=k;renderHist();return $('#histDlg').showModal();
   case'view':{const f=filesOf(c.id,k)[0];if(f)view(f);return}
   case'extra':c.extraType=a.dataset.v;saveCar(c);return render()}}
  const r=e.target.closest('.row');if(r)openEdit(r.dataset.field?{field:r.dataset.field}:{detail:r.dataset.detail})});
@@ -498,12 +509,15 @@ main.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.
 const pop=$('#pop');
 function closePop(){pop.hidden=true}
 function openPop(btn,kind){if(!pop.hidden&&pop.dataset.k===kind){closePop();return}pop.dataset.k=kind;const n=filesOf(cur().id,kind).length;
- pop.innerHTML=`<button type="button" data-pk="${kind}"${n?'':' disabled'}>${ICON.hist} ${n?`היסטוריית מסמכים · ${n}`:'אין עדיין מסמכים'}</button>`;
+ pop.innerHTML=`<button type="button" data-pk="${kind}"${n?'':' disabled'}>${ICON.hist} ${n?`היסטוריית מסמכים · ${n}`:'אין עדיין מסמכים'}</button>`
+  +(kind==='claims'?`<button type="button" data-hide="claims">${ICON.plus.replace('d="M12 5v14M5 12h14"','d="M5 12h14"')} הסרת הכרטיס</button>`:'');
  pop.hidden=false;const r=btn.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight;
  let top=r.bottom+6;if(top+ph>innerHeight-8)top=r.top-ph-6;
  pop.style.top=top+'px';pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pw-8))+'px';
  pop.querySelector('button:not([disabled])')?.focus()}
-pop.addEventListener('click',e=>{const t=e.target.closest('[data-pk]');if(!t)return;closePop();histKind=t.dataset.pk;renderHist();$('#histDlg').showModal()});
+pop.addEventListener('click',async e=>{const h=e.target.closest('[data-hide]');
+ if(h){closePop();const c=cur();if(await ask('להסיר את כרטיס העבר הביטוחי? המכתבים שהועלו נשמרים ויחזרו אם תוסיף אותו שוב.','הסרה')){c.claimsOn=false;saveCar(c);render()}return}
+ const t=e.target.closest('[data-pk]');if(!t)return;closePop();histKind=t.dataset.pk;renderHist();$('#histDlg').showModal()});
 document.addEventListener('pointerdown',e=>{if(!pop.hidden&&!pop.contains(e.target)&&!e.target.closest('[data-act=more]'))closePop()},true);
 addEventListener('scroll',closePop,{passive:true});addEventListener('resize',closePop);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePop()});
