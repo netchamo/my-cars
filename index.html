@@ -151,6 +151,8 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
 .ver{color:var(--muted);font-size:13px;margin-top:10px}
 .addcard{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 16px;border:1.5px dashed var(--line);border-radius:18px;background:transparent;color:var(--muted);font-weight:600;font-size:15px;cursor:pointer}
 .addcard svg{width:18px;height:18px}.addcard:hover{color:var(--accent);border-color:var(--accent)}
+.money-flds{display:grid;grid-template-columns:1fr 1fr;gap:10px}.money-flds[hidden]{display:none}
+.money{flex-basis:100%;font-size:14px;font-weight:500;color:var(--muted)}.money b{color:var(--ink);font-weight:600}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -170,6 +172,8 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
   <h3 id="eTitle"></h3>
   <label class="fld" id="eLabelWrap"><span>שם השורה</span><input id="eLabel" autocomplete="off"></label>
   <label class="fld"><span id="eValueLbl">ערך</span><input id="eValue" autocomplete="off"></label>
+  <div class="money-flds" id="eMoney"><label class="fld"><span>סכום (₪)</span><input id="eAmount" inputmode="decimal" placeholder="לדוגמה: 1850" autocomplete="off"></label>
+  <label class="fld"><span>מספר תשלומים</span><input id="ePay" inputmode="numeric" placeholder="לדוגמה: 6" autocomplete="off"></label></div>
   <label class="fld"><span>הערה אישית</span><textarea id="eNote" rows="3" placeholder="פרטים נוספים, תזכורות, מי טיפל..."></textarea></label>
   <div class="acts"><button class="btn primary" type="submit">שמירה</button><button class="btn" type="button" data-close>ביטול</button><span class="sp"></span><button class="btn danger" type="button" id="eDel">מחיקת שורה</button></div>
 </form></dialog>
@@ -296,6 +300,12 @@ const DETAILS=[
 const DMAP=Object.fromEntries(DETAILS.map(d=>[d.key,d]));
 const KIND={license:'רישיון רכב',mandatory:'פוליסת ביטוח חובה',thirdparty:'פוליסת ביטוח צד ג׳',comprehensive:'פוליסת ביטוח מקיף',claims:'מכתב עבר ביטוחי'};
 const FIELD={licenseExpiry:'תוקף רישיון',licenseNext:'תוקף הבא',mandatory:'ביטוח חובה',extra:'',claims:'פירוט'};
+const MONEY={mandatory:1,extra:1};
+const nf=new Intl.NumberFormat('he-IL',{maximumFractionDigits:2});
+function moneyHTML(f){const a=parseFloat(String(f.amount||'').replace(/[^\d.]/g,'')),n=parseInt(f.payments,10);
+ if(!a&&!n)return'';const parts=[];if(a)parts.push(`<b>${nf.format(a)} ₪</b>`);
+ if(n>1)parts.push(`${n} תשלומים${a?` של ${nf.format(Math.round(a/n))} ₪`:''}`);else if(n===1)parts.push('תשלום אחד');
+ return `<span class="money">${parts.join(' · ')}</span>`}
 const TEXTFIELD={claims:'לדוגמה: 3 שנים ללא תביעות'};
 const extraLabel=c=>c.extraType==='thirdparty'?'ביטוח צד ג׳':'ביטוח מקיף';
 
@@ -353,7 +363,7 @@ function fieldRow(c,key){const f=c.fields[key]||{},label=key==='extra'?extraLabe
  <div class="val${f.value?'':' empty'}">${f.value?`<span dir="auto">${esc(f.value)}</span>`:'לא הוזן'}</div>${noteHTML(f.note)}</div>`;
  const s=status(f.value);
  return `<div class="row" role="button" tabindex="0" data-field="${key}"><div class="lbl">${label}</div>
- <div class="val${f.value?'':' empty'}">${f.value?`<span class="ltr mono">${fmtDate(f.value)}</span>${s?`<span class="chip ${s.c}">${s.t}</span>`:''}`:'לא הוזן'}</div>${noteHTML(f.note)}</div>`}
+ <div class="val${f.value?'':' empty'}">${f.value?`<span class="ltr mono">${fmtDate(f.value)}</span>${s?`<span class="chip ${s.c}">${s.t}</span>`:''}`:'לא הוזן'}${MONEY[key]?moneyHTML(f):''}</div>${noteHTML(f.note)}</div>`}
 function detailRow(d){const def=DMAP[d.key]||{};
  return `<div class="row" role="button" tabindex="0" data-detail="${esc(d.id)}"><div class="lbl">${esc(d.label)}</div>
  <div class="val${d.value?'':' empty'}">${d.value?`<span dir="auto" class="${def.mono?'mono':''}">${esc(d.value)}</span>`:'לא הוזן'}</div>${noteHTML(d.note)}</div>`}
@@ -393,17 +403,18 @@ function openEdit(target){const c=cur();editing=target;const v=$('#eValue');
  if(target.field){const f=c.fields[target.field]||{},lbl=target.field==='extra'?extraLabel(c):FIELD[target.field];
   const tx=TEXTFIELD[target.field];
   $('#eTitle').textContent=tx?'עבר ביטוחי':lbl;$('#eLabelWrap').hidden=true;$('#eValueLbl').textContent=tx?'פירוט':'תאריך תוקף';
-  v.type=tx?'text':'date';v.placeholder=tx||'';v.value=f.value||'';$('#eNote').value=f.note||'';$('#eDel').hidden=true}
+  v.type=tx?'text':'date';v.placeholder=tx||'';v.value=f.value||'';
+  $('#eMoney').hidden=!MONEY[target.field];$('#eAmount').value=f.amount||'';$('#ePay').value=f.payments||'';$('#eNote').value=f.note||'';$('#eDel').hidden=true}
  else{const d=target.newRow?{label:'',value:'',note:''}:c.details.find(x=>x.id===target.detail),def=DMAP[d.key]||{};
   $('#eTitle').textContent=target.newRow?'שורה חדשה':d.label;$('#eLabelWrap').hidden=!!def.label;$('#eLabel').value=d.label;
   $('#eValueLbl').textContent=target.newRow?'ערך':d.label;v.type='text';v.value=d.value||'';v.placeholder=def.ph||'';
-  if(def.im)v.setAttribute('inputmode',def.im);$('#eNote').value=d.note||'';$('#eDel').hidden=!!target.newRow}
+  if(def.im)v.setAttribute('inputmode',def.im);$('#eNote').value=d.note||'';$('#eMoney').hidden=true;$('#eDel').hidden=!!target.newRow}
  $('#editDlg').showModal();
  if(target.newRow)$('#eLabel').focus();
 }
 $('#editForm').addEventListener('submit',e=>{e.preventDefault();const c=cur();if(!c||!editing)return;
  const value=$('#eValue').value.trim(),note=$('#eNote').value.trim();
- if(editing.field){c.fields[editing.field]={value,note}}
+ if(editing.field){const o={value,note};if(MONEY[editing.field]){o.amount=$('#eAmount').value.trim();o.payments=$('#ePay').value.trim()}c.fields[editing.field]=o}
  else if(editing.newRow){const label=$('#eLabel').value.trim();if(!label){$('#eLabel').focus();return}
   c.details.push({id:uid(),key:'custom',label,value,note})}
  else{const d=c.details.find(x=>x.id===editing.detail);if(!DMAP[d.key]){const l=$('#eLabel').value.trim();if(l)d.label=l}d.value=value;d.note=note}
